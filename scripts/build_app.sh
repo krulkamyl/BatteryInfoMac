@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 APP_NAME="BatteryInfoMac"
-APP_VERSION="${APP_VERSION:-1.1.0}"
+APP_VERSION="${APP_VERSION:-1.1.1}"
 BUILD_ARCH="${BUILD_ARCH:-universal}" # "universal", "arm64", or "x86_64"
 
 APP_BUNDLE="${PROJECT_DIR}/${APP_NAME}.app"
@@ -118,7 +118,7 @@ cat > "${CONTENTS_DIR}/Info.plist" << EOF
     <key>CFBundleShortVersionString</key>
     <string>${APP_VERSION}</string>
     <key>CFBundleVersion</key>
-    <string>2</string>
+    <string>3</string>
     <key>LSApplicationCategoryType</key>
     <string>public.app-category.utilities</string>
     <key>LSMinimumSystemVersion</key>

@@ -22,7 +22,7 @@ jobs:
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             echo "VERSION=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT"
           else
-            echo "VERSION=1.1.0" >> "$GITHUB_OUTPUT"
+            echo "VERSION=1.1.1" >> "$GITHUB_OUTPUT"
           fi
 
       - name: Build Universal App & DMG

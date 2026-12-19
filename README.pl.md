@@ -50,7 +50,7 @@
 
 ### Opcja 1: Instalator macOS DMG (zalecana)
 
-1. Pobierz najnowszy plik `BatteryInfoMac-1.1.0-universal.dmg` z zakładki [Releases](https://github.com/krulkamyl/BatteryInfoMac/releases).
+1. Pobierz najnowszy plik `BatteryInfoMac-1.1.1-universal.dmg` z zakładki [Releases](https://github.com/krulkamyl/BatteryInfoMac/releases).
 2. Otwórz pobrany obraz `.dmg`.
 3. Przeciągnij **BatteryInfoMac.app** do folderu **Applications (Aplikacje)**.
 4. Uruchom **BatteryInfoMac** z folderu Aplikacje lub przez Spotlight.
@@ -95,8 +95,8 @@ open BatteryInfoMac.app
 ```
 
 Gotowy instalator zostanie zapisany w katalogu `dist/`:
-- `dist/BatteryInfoMac-1.1.0-universal.dmg`
-- `dist/BatteryInfoMac-1.1.0-universal.dmg.sha256`
+- `dist/BatteryInfoMac-1.1.1-universal.dmg`
+- `dist/BatteryInfoMac-1.1.1-universal.dmg.sha256`
 
 ## Licencja
 
