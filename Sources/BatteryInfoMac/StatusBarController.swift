@@ -3,13 +3,21 @@ import SwiftUI
 import Combine
 
 @MainActor
-final class StatusBarController: NSObject {
+final class StatusBarController: NSObject, NSPopoverDelegate {
     private let store: BluetoothBatteryStore
     private let statusItem: NSStatusItem
     private let popover: NSPopover
     private var cancellables = Set<AnyCancellable>()
     private var appearanceObservation: NSKeyValueObservation?
     private var eventMonitor: Any?
+    private var lastRender: RenderInput?
+
+    /// Everything the menu bar image depends on: it is redrawn only when this changes.
+    private struct RenderInput: Equatable {
+        let devices: [ManagedBluetoothDevice]
+        let settings: AppSettings
+        let appearance: NSAppearance.Name
+    }
 
     init(store: BluetoothBatteryStore) {
         self.store = store
@@ -33,12 +41,29 @@ final class StatusBarController: NSObject {
         popover.behavior = .transient
         popover.animates = true
         popover.contentSize = NSSize(width: 360, height: 515)
+        popover.delegate = self
+    }
+
+    /// The SwiftUI view exists only while the popover is open. A hidden hosting
+    /// view keeps running its animations and redraws on every store change.
+    private func installPopoverContent() {
         popover.contentViewController = NSHostingController(
             rootView: MainPopoverView(
                 store: store,
                 onQuit: { NSApp.terminate(nil) }
             )
         )
+        popover.contentSize = NSSize(width: 360, height: 515)
+    }
+
+    /// Called for every way of closing, including a click outside (.transient).
+    func popoverDidClose(_ notification: Notification) {
+        if let eventMonitor {
+            NSEvent.removeMonitor(eventMonitor)
+            self.eventMonitor = nil
+        }
+        popover.contentViewController = nil
+        store.setInterfaceVisible(false)
     }
 
     private func configureStatusButton() {
@@ -67,6 +92,9 @@ final class StatusBarController: NSObject {
     private func updateStatusBar() {
         guard let button = statusItem.button else { return }
         let visibleDevices = store.menuBarDevices
+        let input = RenderInput(devices: visibleDevices, settings: store.settings, appearance: button.effectiveAppearance.name)
+        guard input != lastRender else { return }
+        lastRender = input
         let rendered = StatusBarRenderer.render(
             devices: visibleDevices,
             settings: store.settings,
@@ -94,7 +122,8 @@ final class StatusBarController: NSObject {
         if popover.isShown {
             closePopover()
         } else {
-            store.refreshNow()
+            installPopoverContent()
+            store.setInterfaceVisible(true)
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
             popover.contentViewController?.view.window?.makeKey()
@@ -106,11 +135,7 @@ final class StatusBarController: NSObject {
     }
 
     private func closePopover() {
-        popover.performClose(nil)
-        if let eventMonitor {
-            NSEvent.removeMonitor(eventMonitor)
-            self.eventMonitor = nil
-        }
+        popover.performClose(nil) // cleanup: popoverDidClose
     }
 
     private func showContextMenu() {

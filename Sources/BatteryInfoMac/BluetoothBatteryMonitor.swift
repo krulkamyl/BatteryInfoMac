@@ -444,6 +444,12 @@ final class BluetoothBatteryStore: ObservableObject {
     private var latestBLEReadings: [BLEBatteryReading] = []
 
     private var refreshTimer: Timer?
+    private var debounceTask: Task<Void, Never>?
+    private var interfaceVisible = false
+    /// On battery with the popover closed, scan at most this often. Connecting or
+    /// disconnecting a device, waking up and opening the popover refresh at once,
+    /// and BLE devices report level changes on their own.
+    private let idleIntervalOnBattery: TimeInterval = 120
     private var btConnectNotification: IOBluetoothUserNotification?
     private var btObserver: BTEventObserver?
     private var wakeObserver: NSObjectProtocol?
@@ -522,7 +528,9 @@ final class BluetoothBatteryStore: ObservableObject {
             }
         }
 
-        self.liveDevices = merged
+        if merged != liveDevices {
+            self.liveDevices = merged
+        }
     }
 
     // MARK: - Derived Lists
@@ -610,7 +618,7 @@ final class BluetoothBatteryStore: ObservableObject {
         isRefreshing = true
         let scanner = self.scanner
 
-        Task.detached(priority: .userInitiated) {
+        Task.detached(priority: .utility) {
             let scanResult = scanner.scan()
             await MainActor.run {
                 self.baseScannedDevices = scanResult.devices
@@ -623,20 +631,50 @@ final class BluetoothBatteryStore: ObservableObject {
     }
 
     private func scheduleDebouncedRefresh() {
-        Task { @MainActor in
+        debounceTask?.cancel()
+        debounceTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 800_000_000)
-            self.refreshNow()
+            guard !Task.isCancelled else { return }
+            self?.refreshNow()
         }
     }
 
+    /// macOS reports every change of the Mac's own battery here too (about once a
+    /// minute), so a recent scan is good enough; plugging in or out adjusts the timer.
+    private func powerSourceChanged() {
+        restartTimer()
+        if let lastUpdated, Date().timeIntervalSince(lastUpdated) < currentInterval { return }
+        scheduleDebouncedRefresh()
+    }
+
+    func setInterfaceVisible(_ visible: Bool) {
+        interfaceVisible = visible
+        restartTimer()
+        if visible { refreshNow() }
+    }
+
+    private var currentInterval: TimeInterval {
+        let chosen = TimeInterval(max(5, settings.refreshIntervalSeconds))
+        return !interfaceVisible && Self.isOnBatteryPower ? max(chosen, idleIntervalOnBattery) : chosen
+    }
+
+    private static var isOnBatteryPower: Bool {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let type = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() else { return false }
+        return (type as String) == kIOPMBatteryPowerKey
+    }
+
     private func restartTimer() {
+        let interval = currentInterval
+        if let refreshTimer, refreshTimer.isValid, refreshTimer.timeInterval == interval { return }
         refreshTimer?.invalidate()
-        let interval = TimeInterval(max(5, settings.refreshIntervalSeconds))
         refreshTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             Task { @MainActor in
                 self?.refreshNow()
             }
         }
+        // Lets macOS group this wake-up with others.
+        refreshTimer?.tolerance = interval * 0.2
     }
 
     // MARK: - CRUD Operations
@@ -789,7 +827,7 @@ final class BluetoothBatteryStore: ObservableObject {
             guard let ctx else { return }
             let store = Unmanaged<BluetoothBatteryStore>.fromOpaque(ctx).takeUnretainedValue()
             Task { @MainActor in
-                store.scheduleDebouncedRefresh()
+                store.powerSourceChanged()
             }
         }, context)?.takeRetainedValue() {
             CFRunLoopAddSource(CFRunLoopGetMain(), runLoopSource, .defaultMode)

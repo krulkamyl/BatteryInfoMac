@@ -98,14 +98,10 @@ struct DeviceListView: View {
                 Button {
                     store.refreshNow()
                 } label: {
+                    // No repeatForever animation here: SwiftUI may keep it running
+                    // after the value changes back, redrawing the window all the time.
                     Image(systemName: "arrow.clockwise")
-                        .rotationEffect(.degrees(store.isRefreshing ? 360 : 0))
-                        .animation(
-                            store.isRefreshing
-                                ? .linear(duration: 0.8).repeatForever(autoreverses: false)
-                                : .default,
-                            value: store.isRefreshing
-                        )
+                        .opacity(store.isRefreshing ? 0.35 : 1)
                 }
                 .buttonStyle(.borderless)
                 .help(L10n.helpRefresh(lang))
